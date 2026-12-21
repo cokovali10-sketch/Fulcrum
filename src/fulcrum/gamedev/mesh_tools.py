@@ -111,3 +111,28 @@ def create_plane(width: float = 1.0, depth: float = 1.0, name: str = "plane") ->
     verts = [Vec3(-hw, 0.0, -hd), Vec3(hw, 0.0, -hd), Vec3(hw, 0.0, hd), Vec3(-hw, 0.0, hd)]
     tris = [(0, 1, 2), (0, 2, 3)]
     return Mesh(name=name, vertices=verts, triangles=tris)
+
+
+def create_uv_sphere(radius: float = 1.0, segments: int = 16, rings: int = 8, name: str = "sphere") -> Mesh:
+    verts: list[Vec3] = []
+    for r in range(rings + 1):
+        phi = math.pi * r / rings
+        for s in range(segments + 1):
+            theta = 2.0 * math.pi * s / segments
+            x = radius * math.sin(phi) * math.cos(theta)
+            y = radius * math.cos(phi)
+            z = radius * math.sin(phi) * math.sin(theta)
+            verts.append(Vec3(x, y, z))
+    tris: list[tuple[int, int, int]] = []
+    stride = segments + 1
+    for r in range(rings):
+        for s in range(segments):
+            a = r * stride + s
+            b = a + stride
+            c = b + 1
+            d = a + 1
+            if r != 0:
+                tris.append((a, b, d))
+            if r != rings - 1:
+                tris.append((b, c, d))
+    return Mesh(name=name, vertices=verts, triangles=tris)

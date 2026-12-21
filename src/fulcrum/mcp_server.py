@@ -9,9 +9,12 @@ from typing import Any
 
 from fulcrum import __version__
 from fulcrum.context_indexer import compress_symbols, index_directory
+from fulcrum.gamedev.mesh_tools import create_box, create_plane, create_uv_sphere
 from fulcrum.intelligence.context_engine import ContextEngine
 from fulcrum.intelligence.incremental import IncrementalIndexer
+from fulcrum.intelligence.token_optimizer import skeletonize_python
 from fulcrum.memory import AgentMemory
+from fulcrum.patch_engine import PatchEngine
 from fulcrum.registry import FulcrumRegistry, ToolSpec
 from fulcrum.skills.engine import SkillRecommender
 from fulcrum.verifier import VerificationPipeline
@@ -27,6 +30,7 @@ class FulcrumMcpServer:
         self.indexer = IncrementalIndexer(self.workspace)
         self.context_engine = ContextEngine(self.registry, self.indexer)
         self.recommender = SkillRecommender(self.registry)
+        self.patch_engine = PatchEngine(self.workspace)
         self._register_builtin_tools()
 
     def _register_builtin_tools(self) -> None:
@@ -83,6 +87,30 @@ class FulcrumMcpServer:
                 description="Search persistent notes in Fulcrum agent memory.",
                 handler=lambda query: "\n".join(f"{e.key}: {e.value}" for e in self.memory.recall(query)),
                 tags=("memory",),
+            ),
+            ToolSpec(
+                name="fulcrum_skeletonize",
+                description="Skeletonize a Python file in the workspace to save tokens.",
+                handler=lambda rel_path: skeletonize_python(
+                    self.patch_engine.guard.resolve_safe(rel_path).read_text(encoding="utf-8")
+                ),
+                tags=("tokens", "intelligence"),
+            ),
+            ToolSpec(
+                name="fulcrum_preview_patch",
+                description="Preview a unified diff patch for a workspace file.",
+                handler=lambda rel_path, new_content: self.patch_engine.preview(rel_path, new_content),
+                tags=("patch", "code"),
+            ),
+            ToolSpec(
+                name="fulcrum_mesh_create",
+                description="Create and validate a 3D mesh (box, plane, sphere) and export glTF 2.0 JSON.",
+                handler=lambda kind="box", name="mesh": (
+                    create_uv_sphere(name=name) if kind == "sphere"
+                    else create_plane(name=name) if kind == "plane"
+                    else create_box(name=name)
+                ).export_gltf_json(),
+                tags=("3d", "gamedev"),
             ),
         ]
         for t in tools:

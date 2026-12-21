@@ -64,7 +64,7 @@ class FulcrumRegistry:
         ]
         return {"skills": skills, "tools": tools}
 
-    def invoke_tool(self, name: str, **kwargs: Any) -> Any:
-        if name not in self._tools:
-            raise KeyError(f"Unknown tool: {name}")
-        return self._tools[name].handler(**kwargs)
+    def invoke_tool(self, tool_name: str, /, **kwargs: Any) -> Any:
+        if tool_name not in self._tools:
+            raise KeyError(f"Unknown tool: {tool_name}")
+        return self._tools[tool_name].handler(**kwargs)
