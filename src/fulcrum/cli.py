@@ -16,8 +16,17 @@ from fulcrum.verifier import VerificationPipeline
 
 
 def build_default_registry(skills_dir: Path | None = None) -> FulcrumRegistry:
+    import os
+
     reg = FulcrumRegistry()
-    target_dir = skills_dir or (Path(__file__).resolve().parents[2] / "skills")
+    if skills_dir is not None:
+        target_dir = skills_dir
+    elif os.environ.get("FULCRUM_SKILLS_DIR"):
+        target_dir = Path(os.environ["FULCRUM_SKILLS_DIR"])
+    else:
+        bundled = Path(__file__).resolve().parent / "bundled_skills"
+        repo_skills = Path(__file__).resolve().parents[2] / "skills"
+        target_dir = bundled if bundled.exists() else repo_skills
     load_skills_directory(target_dir, reg)
     return reg
 
