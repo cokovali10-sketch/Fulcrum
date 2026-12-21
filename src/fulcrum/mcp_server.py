@@ -10,12 +10,15 @@ from typing import Any
 from fulcrum import __version__
 from fulcrum.context_indexer import compress_symbols, index_directory
 from fulcrum.gamedev.mesh_tools import create_box, create_plane, create_uv_sphere
+from fulcrum.intelligence.code_graph import CodeGraph
 from fulcrum.intelligence.context_engine import ContextEngine
 from fulcrum.intelligence.incremental import IncrementalIndexer
+from fulcrum.intelligence.router import TaskRouter
 from fulcrum.intelligence.token_optimizer import skeletonize_python
 from fulcrum.memory import AgentMemory
 from fulcrum.patch_engine import PatchEngine
 from fulcrum.registry import FulcrumRegistry, ToolSpec
+from fulcrum.scaffolder import CodeScaffolder
 from fulcrum.skills.engine import SkillRecommender
 from fulcrum.verifier import VerificationPipeline
 
@@ -31,6 +34,7 @@ class FulcrumMcpServer:
         self.context_engine = ContextEngine(self.registry, self.indexer)
         self.recommender = SkillRecommender(self.registry)
         self.patch_engine = PatchEngine(self.workspace)
+        self.code_graph = CodeGraph(self.workspace)
         self._register_builtin_tools()
 
     def _register_builtin_tools(self) -> None:
@@ -111,6 +115,83 @@ class FulcrumMcpServer:
                     else create_box(name=name)
                 ).export_gltf_json(),
                 tags=("3d", "gamedev"),
+            ),
+            ToolSpec(
+                name="fulcrum_apply_patch",
+                description="Atomically apply a file change within the workspace with backup.",
+                handler=lambda rel_path, new_content: str(self.patch_engine.apply(rel_path, new_content)),
+                tags=("patch", "code"),
+            ),
+            ToolSpec(
+                name="fulcrum_rollback_patch",
+                description="Rollback a file to its previous backup.",
+                handler=lambda rel_path: str(self.patch_engine.rollback(rel_path)),
+                tags=("patch", "code"),
+            ),
+            ToolSpec(
+                name="fulcrum_analyze_impact",
+                description="Find references and affected files for a symbol.",
+                handler=lambda symbol_name: json.dumps(self.code_graph.analyze_impact(symbol_name)),
+                tags=("intelligence", "graph"),
+            ),
+            ToolSpec(
+                name="fulcrum_get_imports",
+                description="Extract Python imports from a workspace file.",
+                handler=lambda rel_path: json.dumps(
+                    self.code_graph.get_imports(self.patch_engine.guard.resolve_safe(rel_path))
+                ),
+                tags=("intelligence", "graph"),
+            ),
+            ToolSpec(
+                name="fulcrum_route_task",
+                description="Deterministically route a task to languages, subsystems, and skills.",
+                handler=lambda task: json.dumps(TaskRouter.route(task).__dict__),
+                tags=("router", "planning"),
+            ),
+            ToolSpec(
+                name="fulcrum_list_skills",
+                description="List all registered skills in Fulcrum.",
+                handler=lambda: "\n".join(f"{s.name} ({s.category}): {s.description}" for s in self.registry.list_skills()),
+                tags=("skills",),
+            ),
+            ToolSpec(
+                name="fulcrum_generate_fastapi",
+                description="Generate a FastAPI project inside the workspace.",
+                handler=lambda rel_dir, project_name="app": str(
+                    CodeScaffolder.fastapi_project(self.patch_engine.guard.resolve_safe(rel_dir), project_name)
+                ),
+                tags=("scaffold", "python"),
+            ),
+            ToolSpec(
+                name="fulcrum_generate_threejs",
+                description="Generate a Three.js 3D game starter inside the workspace.",
+                handler=lambda rel_dir, project_name="threejs-game": str(
+                    CodeScaffolder.threejs_game_project(self.patch_engine.guard.resolve_safe(rel_dir), project_name)
+                ),
+                tags=("scaffold", "3d", "gamedev"),
+            ),
+            ToolSpec(
+                name="fulcrum_mesh_validate",
+                description="Validate a procedural 3D mesh (box, plane, sphere).",
+                handler=lambda kind="box", name="mesh": json.dumps(
+                    (
+                        create_uv_sphere(name=name) if kind == "sphere"
+                        else create_plane(name=name) if kind == "plane"
+                        else create_box(name=name)
+                    ).validate()
+                ),
+                tags=("3d", "qa"),
+            ),
+            ToolSpec(
+                name="fulcrum_system_status",
+                description="Return Fulcrum MCP server version, workspace, and tool/skill counts.",
+                handler=lambda: json.dumps({
+                    "version": __version__,
+                    "workspace": str(self.workspace),
+                    "skills": len(self.registry.list_skills()),
+                    "tools": len(self.registry.list_tools()),
+                }),
+                tags=("diagnostics",),
             ),
         ]
         for t in tools:
