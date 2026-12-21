@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fulcrum"
+version = "0.1.0"
+description = "Force-multiplier platform for AI agents: unified skill registry, MCP tool router, context compression, and verification pipelines."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+fulcrum = "fulcrum.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

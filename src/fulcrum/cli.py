@@ -1,0 +1,84 @@
+"""CLI entry point for Fulcrum."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from fulcrum import __version__
+from fulcrum.context_indexer import compress_symbols, index_directory
+from fulcrum.mcp_server import FulcrumMcpServer
+from fulcrum.registry import FulcrumRegistry
+from fulcrum.skills_loader import load_skills_directory
+from fulcrum.verifier import VerificationPipeline
+
+
+def build_default_registry(skills_dir: Path | None = None) -> FulcrumRegistry:
+    reg = FulcrumRegistry()
+    target_dir = skills_dir or (Path(__file__).resolve().parents[2] / "skills")
+    load_skills_directory(target_dir, reg)
+    return reg
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fulcrum", description="Fulcrum AI Agent Force-Multiplier")
+    parser.add_argument("--version", action="version", version=f"fulcrum {__version__}")
+    sub = parser.add_subparsers(dest="command")
+
+    sub.add_parser("list", help="List registered skills and tools")
+
+    search_p = sub.add_parser("search", help="Search skills and tools")
+    search_p.add_argument("query", help="Search keyword")
+
+    index_p = sub.add_parser("index", help="Index Python symbols in a directory")
+    index_p.add_argument("path", nargs="?", default=".", help="Target directory")
+
+    verify_p = sub.add_parser("verify", help="Run verification pipeline on a directory")
+    verify_p.add_argument("path", nargs="?", default=".", help="Target directory")
+    verify_p.add_argument("--no-pytest", action="store_true", help="Skip pytest")
+
+    sub.add_parser("mcp", help="Start stdio MCP server")
+
+    args = parser.parse_args(argv)
+    reg = build_default_registry()
+
+    if args.command == "list":
+        for s in reg.list_skills():
+            print(f"[skill] {s.name} ({s.category}): {s.description}")
+        return 0
+
+    if args.command == "search":
+        res = reg.search(args.query)
+        for s in res["skills"]:
+            print(f"[skill] {s.name}: {s.description}")
+        for t in res["tools"]:
+            print(f"[tool] {t.name}: {t.description}")
+        return 0
+
+    if args.command == "index":
+        symbols = index_directory(Path(args.path).resolve())
+        print(compress_symbols(symbols))
+        return 0
+
+    if args.command == "verify":
+        pipeline = VerificationPipeline(Path(args.path))
+        results = pipeline.run_all(include_pytest=not args.no_pytest)
+        all_ok = True
+        for r in results:
+            status = "PASS" if r.passed else "FAIL"
+            print(f"[{status}] {r.name}: {r.details}")
+            if not r.passed:
+                all_ok = False
+        return 0 if all_ok else 1
+
+    if args.command == "mcp":
+        FulcrumMcpServer(reg).serve_stdio()
+        return 0
+
+    parser.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
