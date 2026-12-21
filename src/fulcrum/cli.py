@@ -51,8 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     verify_p.add_argument("path", nargs="?", default=".", help="Target directory")
     verify_p.add_argument("--no-pytest", action="store_true", help="Skip pytest")
 
-    gen_p = sub.add_parser("generate", help="Generate a project template (fastapi, threejs)")
-    gen_p.add_argument("template", choices=["fastapi", "threejs"], help="Template name")
+    gen_p = sub.add_parser("generate", help="Generate a project template (fastapi, threejs, rust, go)")
+    gen_p.add_argument("template", choices=["fastapi", "threejs", "rust", "go"], help="Template name")
     gen_p.add_argument("path", help="Target directory")
 
     sub.add_parser("mcp", help="Start stdio MCP server")
@@ -110,8 +110,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "generate":
         if args.template == "fastapi":
             out = CodeScaffolder.fastapi_project(Path(args.path))
-        else:
+        elif args.template == "threejs":
             out = CodeScaffolder.threejs_game_project(Path(args.path))
+        elif args.template == "rust":
+            out = CodeScaffolder.rust_cli_project(Path(args.path))
+        else:
+            out = CodeScaffolder.go_service_project(Path(args.path))
         print(f"Generated {args.template} project at {out}")
         return 0
 
