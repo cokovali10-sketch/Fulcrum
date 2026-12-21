@@ -1,4 +1,4 @@
-"""JSON-RPC 2.0 MCP server exposing Fulcrum registry and context tools."""
+"""JSON-RPC 2.0 MCP server exposing Fulcrum registry, indexer, verifier, and memory."""
 
 from __future__ import annotations
 
@@ -9,7 +9,9 @@ from typing import Any
 
 from fulcrum import __version__
 from fulcrum.context_indexer import compress_symbols, index_directory
+from fulcrum.memory import AgentMemory
 from fulcrum.registry import FulcrumRegistry, ToolSpec
+from fulcrum.verifier import VerificationPipeline
 
 
 class FulcrumMcpServer:
@@ -18,16 +20,50 @@ class FulcrumMcpServer:
     def __init__(self, registry: FulcrumRegistry, workspace: Path | None = None) -> None:
         self.registry = registry
         self.workspace = (workspace or Path.cwd()).resolve()
+        self.memory = AgentMemory(self.workspace / ".fulcrum" / "memory.jsonl")
         self._register_builtin_tools()
 
     def _register_builtin_tools(self) -> None:
-        if "index_workspace" not in {t.name for t in self.registry.list_tools()}:
+        existing = {t.name for t in self.registry.list_tools()}
+        if "index_workspace" not in existing:
             self.registry.register_tool(
                 ToolSpec(
                     name="index_workspace",
-                    description="Index Python symbols in the workspace into a compact map.",
+                    description="Index Python, Rust, Go, and TS/JS symbols in the workspace.",
                     handler=lambda: compress_symbols(index_directory(self.workspace)),
                     tags=("context", "index"),
+                )
+            )
+        if "verify_workspace" not in existing:
+            self.registry.register_tool(
+                ToolSpec(
+                    name="verify_workspace",
+                    description="Run syntax and test verification on the workspace.",
+                    handler=lambda include_pytest=False: "\n".join(
+                        f"[{'PASS' if r.passed else 'FAIL'}] {r.name}: {r.details}"
+                        for r in VerificationPipeline(self.workspace).run_all(include_pytest=include_pytest)
+                    ),
+                    tags=("verify", "qa"),
+                )
+            )
+        if "remember_note" not in existing:
+            self.registry.register_tool(
+                ToolSpec(
+                    name="remember_note",
+                    description="Store a persistent note in Fulcrum agent memory.",
+                    handler=lambda key, value, tags="": str(
+                        self.memory.remember(key, value, tuple(t.strip() for t in tags.split(",") if t.strip()))
+                    ),
+                    tags=("memory",),
+                )
+            )
+        if "recall_notes" not in existing:
+            self.registry.register_tool(
+                ToolSpec(
+                    name="recall_notes",
+                    description="Search persistent notes in Fulcrum agent memory.",
+                    handler=lambda query: "\n".join(f"{e.key}: {e.value}" for e in self.memory.recall(query)),
+                    tags=("memory",),
                 )
             )
 
