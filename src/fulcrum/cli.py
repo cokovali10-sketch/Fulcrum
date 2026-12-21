@@ -11,6 +11,7 @@ from fulcrum import __version__
 from fulcrum.context_indexer import compress_symbols, index_directory
 from fulcrum.mcp_server import FulcrumMcpServer
 from fulcrum.registry import FulcrumRegistry
+from fulcrum.scaffolder import CodeScaffolder
 from fulcrum.skills_loader import load_skills_directory
 from fulcrum.verifier import VerificationPipeline
 
@@ -49,6 +50,10 @@ def main(argv: list[str] | None = None) -> int:
     verify_p = sub.add_parser("verify", help="Run verification pipeline on a directory")
     verify_p.add_argument("path", nargs="?", default=".", help="Target directory")
     verify_p.add_argument("--no-pytest", action="store_true", help="Skip pytest")
+
+    gen_p = sub.add_parser("generate", help="Generate a project template (fastapi, threejs)")
+    gen_p.add_argument("template", choices=["fastapi", "threejs"], help="Template name")
+    gen_p.add_argument("path", help="Target directory")
 
     sub.add_parser("mcp", help="Start stdio MCP server")
 
@@ -100,6 +105,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "mcp":
         FulcrumMcpServer(reg).serve_stdio()
+        return 0
+
+    if args.command == "generate":
+        if args.template == "fastapi":
+            out = CodeScaffolder.fastapi_project(Path(args.path))
+        else:
+            out = CodeScaffolder.threejs_game_project(Path(args.path))
+        print(f"Generated {args.template} project at {out}")
         return 0
 
     parser.print_help()
