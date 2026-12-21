@@ -48,6 +48,46 @@ class Mesh:
             lines.append(f"f {a + 1} {b + 1} {c + 1}")
         return "\n".join(lines) + "\n"
 
+    def export_gltf_json(self) -> str:
+        """Export mesh as a self-contained glTF 2.0 JSON with embedded base64 buffer."""
+        import base64
+        import json
+        import struct
+
+        pos_bytes = b"".join(struct.pack("<fff", v.x, v.y, v.z) for v in self.vertices)
+        idx_bytes = b"".join(struct.pack("<III", a, b, c) for a, b, c in self.triangles)
+        buf = pos_bytes + idx_bytes
+        uri = "data:application/octet-stream;base64," + base64.b64encode(buf).decode("ascii")
+        mn, mx = self.compute_aabb()
+        gltf = {
+            "asset": {"version": "2.0", "generator": "Fulcrum 3D MeshTools"},
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0, "name": self.name}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+            "buffers": [{"uri": uri, "byteLength": len(buf)}],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": 0, "byteLength": len(pos_bytes), "target": 34962},
+                {"buffer": 0, "byteOffset": len(pos_bytes), "byteLength": len(idx_bytes), "target": 34963},
+            ],
+            "accessors": [
+                {
+                    "bufferView": 0,
+                    "componentType": 5126,
+                    "count": len(self.vertices),
+                    "type": "VEC3",
+                    "min": [mn.x, mn.y, mn.z],
+                    "max": [mx.x, mx.y, mx.z],
+                },
+                {
+                    "bufferView": 1,
+                    "componentType": 5125,
+                    "count": len(self.triangles) * 3,
+                    "type": "SCALAR",
+                },
+            ],
+        }
+        return json.dumps(gltf, indent=2)
+
 
 def create_box(width: float = 1.0, height: float = 1.0, depth: float = 1.0, name: str = "box") -> Mesh:
     hw, hh, hd = width / 2.0, height / 2.0, depth / 2.0
