@@ -1,0 +1,3 @@
+[mcp_servers.fulcrum]
+command = "fulcrum"
+args = ["mcp"]

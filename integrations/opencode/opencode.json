@@ -1,0 +1,9 @@
+{
+  "mcp": {
+    "fulcrum": {
+      "type": "local",
+      "command": ["fulcrum", "mcp"],
+      "enabled": true
+    }
+  }
+}

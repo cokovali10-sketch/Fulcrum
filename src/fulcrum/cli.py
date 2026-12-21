@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -27,11 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("list", help="List registered skills and tools")
+    sub.add_parser("doctor", help="Check Fulcrum environment and workspace health")
+    sub.add_parser("status", help="Show Fulcrum status summary")
 
     search_p = sub.add_parser("search", help="Search skills and tools")
     search_p.add_argument("query", help="Search keyword")
 
-    index_p = sub.add_parser("index", help="Index Python symbols in a directory")
+    index_p = sub.add_parser("index", help="Index symbols in a directory")
     index_p.add_argument("path", nargs="?", default=".", help="Target directory")
 
     verify_p = sub.add_parser("verify", help="Run verification pipeline on a directory")
@@ -46,6 +49,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "list":
         for s in reg.list_skills():
             print(f"[skill] {s.name} ({s.category}): {s.description}")
+        return 0
+
+    if args.command == "doctor":
+        info = {
+            "version": __version__,
+            "python": sys.version.split()[0],
+            "skills_loaded": len(reg.list_skills()),
+            "cwd": str(Path.cwd()),
+        }
+        print(json.dumps(info, indent=2))
+        return 0
+
+    if args.command == "status":
+        print(f"Fulcrum v{__version__} | skills={len(reg.list_skills())} | workspace={Path.cwd()}")
         return 0
 
     if args.command == "search":
